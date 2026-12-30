@@ -1754,10 +1754,15 @@
     </div>
     <div class="adm-field">
       <label class="adm-label" for="tfSignStart">서명 받는 기간</label>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <input type="date" class="adm-input" id="tfSignStart" style="flex:1;min-width:0">
-        <span style="color:var(--ink3);font-weight:700;flex-shrink:0">~</span>
-        <input type="date" class="adm-input" id="tfSignEnd" style="flex:1;min-width:0" aria-label="서명 마감일">
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <label style="display:flex;align-items:center;gap:10px;">
+          <span style="flex-shrink:0;font-size:12px;font-weight:700;color:var(--ink3)">시작</span>
+          <input type="date" class="adm-input" id="tfSignStart" style="flex:1;min-width:0">
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;">
+          <span style="flex-shrink:0;font-size:12px;font-weight:700;color:var(--ink3)">마감</span>
+          <input type="date" class="adm-input" id="tfSignEnd" style="flex:1;min-width:0">
+        </label>
       </div>
     </div>
 
