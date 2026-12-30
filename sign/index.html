@@ -529,7 +529,7 @@
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
   .modal-overlay.show { display: flex; }
-  #modalPrintFormat .modal-card { max-height: 92vh; overflow-y: auto; }
+  #modalPrintFormat .modal-card, #modalTrainingForm .modal-card { max-height: 92vh; overflow-y: auto; }
   .modal-card {
     background: var(--card); border-radius: 22px;
     padding: 28px 24px 22px; width: 100%; max-width: 320px;
@@ -1755,13 +1755,13 @@
     <div class="adm-field">
       <label class="adm-label" for="tfSignStart">서명 받는 기간</label>
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <label style="display:flex;align-items:center;gap:10px;">
-          <span style="flex-shrink:0;font-size:12px;font-weight:700;color:var(--ink3)">시작</span>
-          <input type="date" class="adm-input" id="tfSignStart" style="flex:1;min-width:0">
+        <label style="display:block;">
+          <span style="display:block;text-align:left;margin-bottom:4px;font-size:12px;font-weight:700;color:var(--ink3)">시작</span>
+          <input type="date" class="adm-input" id="tfSignStart">
         </label>
-        <label style="display:flex;align-items:center;gap:10px;">
-          <span style="flex-shrink:0;font-size:12px;font-weight:700;color:var(--ink3)">마감</span>
-          <input type="date" class="adm-input" id="tfSignEnd" style="flex:1;min-width:0">
+        <label style="display:block;">
+          <span style="display:block;text-align:left;margin-bottom:4px;font-size:12px;font-weight:700;color:var(--ink3)">마감</span>
+          <input type="date" class="adm-input" id="tfSignEnd">
         </label>
       </div>
     </div>
