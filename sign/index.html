@@ -1526,6 +1526,18 @@
 </div><!-- /app -->
 
 <!-- ── Modals ── -->
+<div class="modal-overlay" id="modalDeleteAllStaff">
+  <div class="modal-card" onclick="event.stopPropagation()">
+    <div class="modal-icon-wrap warn"><svg width="24" height="24"><use href="#i-warn"/></svg></div>
+    <div class="modal-title">구성원 전체 삭제</div>
+    <div class="modal-msg">구성원 <b id="daCount">0</b>명을 모두 삭제합니다.<br>되돌릴 수 없습니다. 연수와 서명 기록은 남습니다.<br><br>삭제하려면 아래에 <b>전체삭제</b>를 입력하세요.</div>
+    <input type="text" class="adm-input" id="daInput" autocomplete="off" placeholder="전체삭제" oninput="document.getElementById('daBtn').disabled = this.value.replace(/\s/g,'') !== '전체삭제'">
+    <div class="adm-err" id="daErr"></div>
+    <button class="modal-btn" id="daBtn" style="margin-top:12px;background:#C0392B" onclick="deleteAllStaff()" disabled>모두 삭제</button>
+    <button class="modal-btn ghost" onclick="document.getElementById('modalDeleteAllStaff').classList.remove('show')">취소</button>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modalAlreadySigned" onclick="this.classList.remove('show')">
   <div class="modal-card" onclick="event.stopPropagation()">
     <div class="modal-icon-wrap"><svg width="26" height="26"><use href="#i-check"/></svg></div>
@@ -1616,6 +1628,7 @@
         <svg width="14" height="14"><use href="#i-download"/></svg> 엑셀로 일괄 등록
       </button>
       <div class="adm-list" id="admStaffList"></div>
+      <button class="adm-del-btn" id="staffDeleteAllBtn" style="display:none" onclick="openDeleteAllStaff()">구성원 전체 삭제</button>
     </div>
 
     <div class="adm-tab-panel" id="admTab-records">
@@ -2433,7 +2446,15 @@ function setAllTfDeptCheckboxes(on) {
 }
 
 function openTfDeptPicker() {
-  tfDeptPickerTemp = tfTargetDepts.slice();
+  // 관리 창에서 방금 바꾼 명단을 반영 (삭제된 부서 선택은 버림)
+  if (adminStaff.length) {
+    deptOrder = [];
+    adminStaff.forEach(function(s) {
+      var d = s.dept || '(부서 미지정)';
+      if (deptOrder.indexOf(d) === -1) deptOrder.push(d);
+    });
+  }
+  tfDeptPickerTemp = tfTargetDepts.filter(function(d) { return deptOrder.indexOf(d) > -1; });
   renderTfDeptCheckList();
   document.getElementById('tfDeptErr').classList.remove('show');
   document.getElementById('modalTfDeptPicker').classList.add('show');
@@ -2719,8 +2740,40 @@ function deleteTraining() {
 /* ── 구성원 관리 (부서별 그룹 나열 — 먼저 등록한 부서가 위) ── */
 var admDeptGroups = [];   // 부서명 수정 버튼 → 인덱스로 원래 부서명 참조
 
+function openDeleteAllStaff() {
+  document.getElementById('daCount').textContent = adminStaff.length;
+  document.getElementById('daInput').value = '';
+  document.getElementById('daErr').classList.remove('show');
+  var btn = document.getElementById('daBtn');
+  btn.disabled = true; btn.textContent = '모두 삭제';
+  document.getElementById('modalDeleteAllStaff').classList.add('show');
+}
+
+function deleteAllStaff() {
+  var btn = document.getElementById('daBtn'), err = document.getElementById('daErr');
+  function done() {
+    document.getElementById('modalDeleteAllStaff').classList.remove('show');
+    staffByDept = {}; deptOrder = [];
+    document.getElementById('dept').innerHTML = '<option value="">— 부서를 선택해 주세요 —</option>';
+    onDeptChange();
+    renderAdminStaff();
+  }
+  function fail(msg) {
+    err.textContent = msg; err.classList.add('show');
+    btn.disabled = false; btn.textContent = '모두 삭제';
+  }
+  btn.disabled = true; btn.textContent = '삭제 중...';
+  if (!API_URL) { adminStaff = []; done(); return; }
+  rpc('delete_all_staff', { p_org_key: ORG_KEY, p_pin: adminPin }).then(function(res) {
+    if (res.success) { adminStaff = res.staff || []; done(); }
+    else if (res.needPin) { sessionStorage.removeItem(ADMIN_PIN_KEY); fail('관리자 인증이 만료됐어요. 패널을 닫고 다시 열어 주세요.'); }
+    else fail(res.message || '삭제하지 못했어요.');
+  }).catch(function() { fail('서버에 연결할 수 없어요.'); });
+}
+
 function renderAdminStaff() {
   var box = document.getElementById('admStaffList');
+  document.getElementById('staffDeleteAllBtn').style.display = adminStaff.length ? '' : 'none';
   if (!adminStaff.length) {
     box.innerHTML = '<div class="adm-empty">등록된 구성원이 없어요.<br>위 버튼으로 첫 구성원을 추가해 보세요.</div>';
     return;
@@ -2777,7 +2830,15 @@ function renameDept(gi) {
 
   rpc('rename_dept', { p_org_key: ORG_KEY, p_pin: adminPin, p_old_dept: oldDept, p_new_dept: newDept })
     .then(function(res) {
-      if (res.success) { adminStaff = res.staff || adminStaff; renderAdminStaff(); }
+      if (res.success) {
+        adminStaff = res.staff || adminStaff;
+        var next = newDept.trim();
+        adminTrainings.forEach(function(t) {
+          t.targetDepts = (t.targetDepts || []).map(function(d) { return d === oldDept ? next : d; });
+          (t.targetPersons || []).forEach(function(p) { if (p.dept === oldDept) p.dept = next; });
+        });
+        renderAdminStaff();
+      }
       else if (res.needPin) {
         sessionStorage.removeItem(ADMIN_PIN_KEY);
         alert('관리자 인증이 만료됐어요. 패널을 닫고 다시 열어 주세요.');
@@ -4055,8 +4116,44 @@ function goToStep1() {
   showStep(1);
 }
 
+/* 선택한 연수의 대상에 해당하는 구성원만 (대상이 '전 구성원'이면 전체) */
+function targetStaffByDept(training) {
+  var type = training && training.targetType, out = {}, any = false;
+  var depts = (training && training.targetDepts) || [], persons = (training && training.targetPersons) || [];
+  if ((type === 'dept' && depts.length) || (type === 'person' && persons.length)) {
+    deptOrder.forEach(function(d) {
+      var names = (staffByDept[d] || []).filter(function(n) {
+        return type === 'dept' ? depts.indexOf(d) > -1 : personListIndex(persons, d, n) > -1;
+      });
+      if (names.length) { out[d] = names; any = true; }
+    });
+  }
+  // 대상이 명단과 하나도 안 맞으면(명단을 새로 올린 경우 등) 서명이 막히지 않게 전체를 보여 준다
+  return any ? out : staffByDept;
+}
+
+function fillDeptOptions() {
+  var sel = document.getElementById('dept'), prev = sel.value;
+  var list = targetStaffByDept(selectedTraining);
+  sel.innerHTML = '<option value="">— 부서를 선택해 주세요 —</option>';
+  deptOrder.forEach(function(d) {
+    if (!list[d]) return;
+    var opt = document.createElement('option');
+    opt.value = d; opt.textContent = d;
+    sel.appendChild(opt);
+  });
+  var name = document.getElementById('uname').value;
+  sel.value = list[prev] ? prev : '';
+  onDeptChange();
+  if (sel.value && name && list[sel.value].indexOf(name) > -1) {
+    document.getElementById('uname').value = name;
+    onNameChange();
+  }
+}
+
 function goToStep2() {
   if (!selectedTraining) return;
+  fillDeptOptions();
   document.getElementById('previewTitle').textContent = selectedTraining.title;
   showStep(2);
 }
@@ -4127,8 +4224,9 @@ function onDeptChange() {
   }
 
   nameSel.innerHTML = '<option value="">— 성명을 선택해 주세요 —</option>';
-  if (dept && staffByDept[dept]) {
-    staffByDept[dept].forEach(function(n) {
+  var allowed = targetStaffByDept(selectedTraining);
+  if (dept && allowed[dept]) {
+    allowed[dept].forEach(function(n) {
       var opt = document.createElement('option');
       opt.value = n; opt.textContent = n;
       nameSel.appendChild(opt);
