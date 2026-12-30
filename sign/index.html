@@ -1749,16 +1749,16 @@
       </div>
     </div>
     <div class="adm-field">
-      <label class="adm-label" for="tfTimeStart">서명 가능 시간 <span class="opt">(선택 · 설정하면 이 시간에만 서명 가능)</span></label>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <input type="time" class="adm-input" id="tfTimeStart" style="flex:1;min-width:0">
-        <span style="color:var(--ink3);font-weight:700;flex-shrink:0">~</span>
-        <input type="time" class="adm-input" id="tfTimeEnd" style="flex:1;min-width:0">
-      </div>
+      <label class="adm-label" for="tfDate">연수일 <span class="opt">(등록부에 인쇄되는 날짜)</span></label>
+      <input type="date" class="adm-input" id="tfDate" onchange="onTfDateChange()">
     </div>
     <div class="adm-field">
-      <label class="adm-label" for="tfDate">연수 날짜</label>
-      <input type="date" class="adm-input" id="tfDate">
+      <label class="adm-label" for="tfSignStart">서명 받는 기간</label>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <input type="date" class="adm-input" id="tfSignStart" style="flex:1;min-width:0">
+        <span style="color:var(--ink3);font-weight:700;flex-shrink:0">~</span>
+        <input type="date" class="adm-input" id="tfSignEnd" style="flex:1;min-width:0" aria-label="서명 마감일">
+      </div>
     </div>
 
     <div class="adm-err" id="tfErr"></div>
@@ -2380,7 +2380,9 @@ function renderAdminList() {
         '<div class="adm-item-main">' +
           '<div class="adm-item-title">' + esc(t.title) + '</div>' +
           (t.content ? '<div class="adm-item-meta">' + esc(t.content) + '</div>' : '') +
-          '<span class="adm-item-date"><svg width="10" height="10"><use href="#i-calendar"/></svg>' + esc(t.date || '') + '</span>' +
+          '<span class="adm-item-date"><svg width="10" height="10"><use href="#i-calendar"/></svg>' + esc(t.date || '') +
+            ((t.signEnd && (t.signStart !== t.date || t.signEnd !== t.date))
+              ? ' · 서명 ' + esc(String(t.signStart || t.date).slice(5)) + ' ~ ' + esc(t.signEnd.slice(5)) : '') + '</span>' +
         '</div>' +
         '<div class="adm-item-side">' +
           '<button class="adm-toggle' + (t.active ? ' on' : '') + '" onclick="toggleTraining(' + i + ')" aria-label="활성/비활성 전환"></button>' +
@@ -2570,17 +2572,30 @@ function openTrainingForm(idx, asCopy) {
   document.getElementById('tfTargetPersonWrap').style.display = tfTargetType === 'person' ? 'block' : 'none';
   renderTfTargetDeptBtn();
   renderTfTargetPersonBtn();
-  document.getElementById('tfTimeStart').value = src ? (adminTrainings[idx].startTime || '') : '';
-  document.getElementById('tfTimeEnd').value   = src ? (adminTrainings[idx].endTime || '') : '';
 
   var dv = isEdit ? String(adminTrainings[idx].date || '') : todayStr();
   document.getElementById('tfDate').value = /^\d{4}-\d{2}-\d{2}$/.test(dv) ? dv : todayStr();
+  var day = document.getElementById('tfDate').value;
+  tfPrevDate = day;
+  document.getElementById('tfSignStart').value = (isEdit && src.signStart) || day;
+  document.getElementById('tfSignEnd').value   = (isEdit && src.signEnd) || day;
   document.getElementById('tfDeleteBtn').style.display = isEdit ? 'inline-block' : 'none';
   document.getElementById('tfErr').classList.remove('show');
   var btn = document.getElementById('tfSubmitBtn');
   btn.disabled = false; btn.textContent = '저장하기';
   document.getElementById('modalTrainingForm').classList.add('show');
   if (!isEdit) setTimeout(function() { document.getElementById('tfName').focus(); }, 100);
+}
+
+var tfPrevDate = '';
+/* 연수일을 바꾸면, 연수일과 같게 두었던 기간 칸도 따라 바뀐다 */
+function onTfDateChange() {
+  var day = document.getElementById('tfDate').value;
+  ['tfSignStart', 'tfSignEnd'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (!el.value || el.value === tfPrevDate) el.value = day;
+  });
+  tfPrevDate = day;
 }
 
 function showTfErr(msg) {
@@ -2612,13 +2627,12 @@ function submitTrainingForm() {
   if (!title) { showTfErr('연수명을 입력해 주세요.'); return; }
   if (!date)  { showTfErr('연수 날짜를 선택해 주세요.'); return; }
 
-  var ts = document.getElementById('tfTimeStart').value;
-  var te = document.getElementById('tfTimeEnd').value;
-  if (te && !ts)          { showTfErr('시작 시간을 선택해 주세요.'); return; }
-  if (ts && te && te <= ts) { showTfErr('종료 시간이 시작 시간보다 빨라요.'); return; }
+  var from = document.getElementById('tfSignStart').value || date;
+  var to   = document.getElementById('tfSignEnd').value || date;
+  if (to < from) { showTfErr('서명 마감일이 시작일보다 빨라요.'); return; }
   if (tfTargetType === 'dept' && !tfTargetDepts.length) { showTfErr('연수 대상 부서를 선택해 주세요.'); return; }
   if (tfTargetType === 'person' && !tfTargetPersons.length) { showTfErr('연수 대상 인원을 선택해 주세요.'); return; }
-  var content = buildTrainingContent(tfTargetType, tfTargetDepts, tfTargetPersons, ts, te);
+  var content = buildTrainingContent(tfTargetType, tfTargetDepts, tfTargetPersons, null, null);
 
   var btn = document.getElementById('tfSubmitBtn');
   btn.disabled = true; btn.textContent = '저장 중...';
@@ -2632,8 +2646,8 @@ function submitTrainingForm() {
           adminTrainings[i].title = title;
           adminTrainings[i].content = content;
           adminTrainings[i].date = date;
-          adminTrainings[i].startTime = ts || null;
-          adminTrainings[i].endTime = te || null;
+          adminTrainings[i].signStart = from;
+          adminTrainings[i].signEnd = to;
           adminTrainings[i].targetType = tfTargetType;
           adminTrainings[i].targetDepts = tfTargetDepts.slice();
           adminTrainings[i].targetPersons = tfTargetPersons.slice();
@@ -2644,7 +2658,7 @@ function submitTrainingForm() {
         adminTrainings.forEach(function(t) { if (t.id > maxId) maxId = t.id; });
         adminTrainings.push({
           id: maxId + 1, active: true, title: title, content: content, date: date,
-          startTime: ts || null, endTime: te || null,
+          signStart: from, signEnd: to,
           targetType: tfTargetType, targetDepts: tfTargetDepts.slice(), targetPersons: tfTargetPersons.slice()
         });
         tfDone();
@@ -2654,7 +2668,7 @@ function submitTrainingForm() {
   }
 
   var idx = editingTrainingId !== null ? findAdminIdx(editingTrainingId) : -1;
-  rpc('save_training', {
+  function save(moveRecords) { rpc('save_training', {
     p_org_key : ORG_KEY,
     p_pin     : adminPin,
     p_id      : editingTrainingId,
@@ -2662,8 +2676,9 @@ function submitTrainingForm() {
     p_content : content,
     p_date    : date,
     p_active  : idx > -1 ? adminTrainings[idx].active : true,
-    p_start_time : ts || null,
-    p_end_time   : te || null,
+    p_sign_start : from,
+    p_sign_end   : to,
+    p_move_records : moveRecords,
     p_target_type    : tfTargetType,
     p_target_depts   : tfTargetType === 'dept' ? tfTargetDepts : [],
     p_target_persons : tfTargetType === 'person' ? tfTargetPersons : []
@@ -2671,7 +2686,20 @@ function submitTrainingForm() {
     if (res.success) { adminTrainings = res.trainings || adminTrainings; tfDone(); }
     else if (res.needPin) { sessionStorage.removeItem(ADMIN_PIN_KEY); showTfErr('관리자 인증이 만료됐어요. 패널을 닫고 다시 열어 주세요.'); }
     else showTfErr(res.message || '저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
-  }).catch(function() { showTfErr('서버에 연결할 수 없어요. 네트워크 상태를 확인해 주세요.'); });
+  }).catch(function() { showTfErr('서버에 연결할 수 없어요. 네트워크 상태를 확인해 주세요.'); }); }
+
+  // 연수일·연수명을 고치는데 서명 기록이 있으면 먼저 확인
+  var old = idx > -1 ? adminTrainings[idx] : null;
+  if (!old || old.date === '매일' || (old.date === date && old.title === title)) { save(false); return; }
+  rpc('get_signature_records', { p_org_key: ORG_KEY, p_title: old.title, p_date: old.date, p_pin: adminPin })
+    .then(function(res) {
+      if (res.success === false) { showTfErr('관리자 인증이 만료됐어요. 패널을 닫고 다시 열어 주세요.'); return; }
+      var n = (res.records || []).length;
+      if (!n) { save(false); return; }
+      if (confirm('이 연수에는 서명 ' + n + '건이 있어요.\n저장하면 기록도 새 연수일·연수명으로 옮깁니다.\n\n지난 연수를 새 연수로 다시 쓰려면 취소하고 [복사]를 눌러 주세요.')) save(true);
+      else { btn.disabled = false; btn.textContent = '저장하기'; }
+    })
+    .catch(function() { showTfErr('서버에 연결할 수 없어요. 네트워크 상태를 확인해 주세요.'); });
 }
 
 function toggleTraining(i) {
@@ -2689,8 +2717,8 @@ function toggleTraining(i) {
     p_content : t.content,
     p_date    : t.date,
     p_active  : next,
-    p_start_time : t.startTime || null,
-    p_end_time   : t.endTime || null,
+    p_sign_start : t.signStart || null,
+    p_sign_end   : t.signEnd || null,
     p_target_type    : (t.targetType === 'dept' || t.targetType === 'person') ? t.targetType : 'all',
     p_target_depts   : Array.isArray(t.targetDepts) ? t.targetDepts : [],
     p_target_persons : Array.isArray(t.targetPersons) ? t.targetPersons : []
@@ -3240,7 +3268,7 @@ function populateRecTrainingOptions() {
     });
     if (titles.indexOf(prev) > -1) sel.value = prev;
   }
-  if (!document.getElementById('recDate').value) setRecDate(todayStr());
+  if (!document.getElementById('recDate').value) { setRecDate(todayStr()); setRecDateToTraining(); }
   document.getElementById('admRecordsList').innerHTML = '';
   document.getElementById('recErr').classList.remove('show');
 }
@@ -3283,7 +3311,14 @@ function recCalPick(v) {
   document.getElementById('recDateBtn').classList.remove('open');
 }
 
+function setRecDateToTraining() {
+  var title = document.getElementById('recTrainingSel').value;
+  var t = adminTrainings.filter(function(x) { return x.title === title; })[0];
+  if (t && /^\d{4}-\d{2}-\d{2}$/.test(t.date)) setRecDate(t.date);
+}
+
 function onRecTrainingChange() {
+  setRecDateToTraining();
   document.getElementById('admRecordsList').innerHTML = '';
   document.getElementById('recErr').classList.remove('show');
   if (!document.getElementById('recCal').hidden) loadRecCalMarks();
@@ -3576,9 +3611,11 @@ function refreshDemoFromAdmin() {
   if (!adminTrainings.length) return;
   var today = todayStr();
   trainings = adminTrainings
-    .filter(function(t) { return t.active && (t.date === today || t.date === '매일'); })
+    .filter(function(t) {
+      return t.active && (t.date === '매일' || ((t.signStart || t.date) <= today && today <= (t.signEnd || t.date)));
+    })
     .map(function(t) {
-      return { title: t.title, content: t.content, startTime: t.startTime, endTime: t.endTime,
+      return { title: t.title, content: t.content, signDate: t.date === '매일' ? today : t.date,
                targetType: t.targetType, targetDepts: t.targetDepts, targetPersons: t.targetPersons };
     });
   renderTrainings(trainings);
@@ -4184,13 +4221,14 @@ function goToStep3() {
   }
   // 같은 이름으로 다시 서명: 서명을 그리기 전에 서버에 기록이 남아 있는지 먼저 확인
   // (함수가 아직 없거나 연결이 안 되면 그냥 진행 — 제출 때 서버 중복 검사가 막는다)
-  if (memo && API_URL && ORG_KEY) {
+  var signDay = (selectedTraining && selectedTraining.signDate) || todayStr();
+  if ((memo || signDay !== todayStr()) && API_URL && ORG_KEY) {
     var btn2 = document.getElementById('btn2');
     var btn2Html = btn2.innerHTML;
     var uname = document.getElementById('uname').value.trim();
     btn2.disabled = true; btn2.textContent = '확인 중...';
     rpc('signature_exists', {
-      p_org_key: ORG_KEY, p_sign_date: todayStr(),
+      p_org_key: ORG_KEY, p_sign_date: selectedTraining.signDate || todayStr(),
       p_training_title: selectedTraining.title, p_name: uname
     })
       .then(function(res) { return !!(res && res.exists); }, function() { return false; })
@@ -4198,7 +4236,7 @@ function goToStep3() {
         btn2.innerHTML = btn2Html; validateStep2();
         if (exists) {
           document.getElementById('modalDuplicateMsg').textContent =
-            '오늘 이 연수에 ' + uname + '님의 서명 기록이 아직 있어요.\n다시 서명하려면 관리자에게 기존 기록 삭제를 부탁해 주세요.';
+            '이 연수에 ' + uname + '님의 서명 기록이 아직 있어요.\n다시 서명하려면 관리자에게 기존 기록 삭제를 부탁해 주세요.';
           document.getElementById('modalDuplicate').classList.add('show');
         } else {
           openStep3();
@@ -4374,7 +4412,7 @@ function doSubmit() {
   var btn = document.getElementById('btn3');
   btn.disabled = true; btn.textContent = '제출 중...';
 
-  var dateStr = todayStr();
+  var dateStr = selectedTraining.signDate || todayStr();
   var timeStr = nowTimeStr();
   var payload = {
     trainingTitle : selectedTraining.title,
@@ -4502,7 +4540,7 @@ function openPrintPicker() {
 
 function openPrintView(training) {
   pendingPrintTraining = training;
-  pendingPrintDate = todayStr();
+  pendingPrintDate = training.signDate || todayStr();
 
   // 데모 모드: 기록 없이 명단만 출력
   if (!API_URL) {
