@@ -208,7 +208,7 @@ function _setupArchiveSheet(ss) {
 //  애초에 호출되지 않으므로 서로 방해되지 않는다.
 // ============================================================
 const SHEET_GUIDE = '📖 사용설명서';
-const WEBAPP_URL  = 'https://hirame-ki.github.io/sign';   // 실제 배포 주소로 바꿔서 사용
+const WEBAPP_URL  = 'https://sorkdutn-hub.github.io/sign-system/sign';   // 실제 배포 주소로 바꿔서 사용
 
 function onOpen() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
