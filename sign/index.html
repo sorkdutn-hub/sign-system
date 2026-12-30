@@ -911,6 +911,7 @@
   .adm-move-btn:disabled { opacity: .3; }
   .adm-move-btn:active:not(:disabled) { background: var(--brand-light); border-color: var(--brand-soft); color: var(--brand); }
   .adm-item-side { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
+  .adm-item-btns { display: flex; gap: 6px; }
   .adm-edit-btn {
     padding: 7px 13px; border-radius: 9px;
     border: 1px solid var(--hair); background: var(--card); color: var(--ink2);
@@ -1537,6 +1538,16 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="modalUnsigned">
+  <div class="modal-card" onclick="event.stopPropagation()">
+    <div class="modal-title">미서명자 명단</div>
+    <div class="modal-msg" id="usSummary"></div>
+    <textarea class="adm-input" id="usText" rows="9" readonly style="resize:vertical;text-align:left;line-height:1.7"></textarea>
+    <button class="modal-btn" id="usCopyBtn" style="margin-top:12px" onclick="copyUnsigned()">복사하기</button>
+    <button class="modal-btn ghost" onclick="document.getElementById('modalUnsigned').classList.remove('show')">닫기</button>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modalAlreadySigned" onclick="this.classList.remove('show')">
   <div class="modal-card" onclick="event.stopPropagation()">
     <div class="modal-icon-wrap"><svg width="26" height="26"><use href="#i-check"/></svg></div>
@@ -1649,6 +1660,9 @@
       </button>
       <button class="adm-add-btn" onclick="printAdminRecords()" style="margin-top:8px">
         <svg width="14" height="14"><use href="#i-clipboard"/></svg> 서명등록부 출력
+      </button>
+      <button class="adm-add-btn" onclick="showUnsigned()" style="margin-top:8px">
+        <svg width="14" height="14"><use href="#i-clipboard"/></svg> 미서명자 명단
       </button>
       <div class="adm-err" id="recErr"></div>
       <div class="adm-list" id="admRecordsList"></div>
@@ -2370,7 +2384,10 @@ function renderAdminList() {
         '</div>' +
         '<div class="adm-item-side">' +
           '<button class="adm-toggle' + (t.active ? ' on' : '') + '" onclick="toggleTraining(' + i + ')" aria-label="활성/비활성 전환"></button>' +
-          '<button class="adm-edit-btn" onclick="openTrainingForm(' + i + ')">수정</button>' +
+          '<div class="adm-item-btns">' +
+            '<button class="adm-edit-btn" onclick="openTrainingForm(' + i + ', true)">복사</button>' +
+            '<button class="adm-edit-btn" onclick="openTrainingForm(' + i + ')">수정</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
   });
@@ -2537,23 +2554,24 @@ function buildTrainingContent(targetType, targetDepts, targetPersons, ts, te) {
 }
 
 /* 추가/수정 폼 */
-function openTrainingForm(idx) {
-  var isEdit = idx !== null;
-  editingTrainingId = isEdit ? adminTrainings[idx].id : null;
-  document.getElementById('tfTitle').textContent = isEdit ? '연수 수정' : '새 연수 추가';
-  document.getElementById('tfName').value = isEdit ? adminTrainings[idx].title : '';
+function openTrainingForm(idx, asCopy) {
+  var isEdit = idx !== null && !asCopy;            // 복사는 기존 값을 채운 '새 연수'
+  var src = idx !== null ? adminTrainings[idx] : null;
+  editingTrainingId = isEdit ? src.id : null;
+  document.getElementById('tfTitle').textContent = isEdit ? '연수 수정' : (src ? '연수 복사' : '새 연수 추가');
+  document.getElementById('tfName').value = isEdit ? src.title : (src ? src.title.slice(0, 54) + ' (복사)' : '');
 
-  tfTargetType    = (isEdit && (adminTrainings[idx].targetType === 'dept' || adminTrainings[idx].targetType === 'person'))
+  tfTargetType    = (src && (adminTrainings[idx].targetType === 'dept' || adminTrainings[idx].targetType === 'person'))
     ? adminTrainings[idx].targetType : 'all';
-  tfTargetDepts   = (isEdit && Array.isArray(adminTrainings[idx].targetDepts)) ? adminTrainings[idx].targetDepts.slice() : [];
-  tfTargetPersons = (isEdit && Array.isArray(adminTrainings[idx].targetPersons)) ? adminTrainings[idx].targetPersons.slice() : [];
+  tfTargetDepts   = (src && Array.isArray(adminTrainings[idx].targetDepts)) ? adminTrainings[idx].targetDepts.slice() : [];
+  tfTargetPersons = (src && Array.isArray(adminTrainings[idx].targetPersons)) ? adminTrainings[idx].targetPersons.slice() : [];
   document.getElementById('tfTargetType').value = tfTargetType;
   document.getElementById('tfTargetDeptWrap').style.display = tfTargetType === 'dept' ? 'block' : 'none';
   document.getElementById('tfTargetPersonWrap').style.display = tfTargetType === 'person' ? 'block' : 'none';
   renderTfTargetDeptBtn();
   renderTfTargetPersonBtn();
-  document.getElementById('tfTimeStart').value = isEdit ? (adminTrainings[idx].startTime || '') : '';
-  document.getElementById('tfTimeEnd').value   = isEdit ? (adminTrainings[idx].endTime || '') : '';
+  document.getElementById('tfTimeStart').value = src ? (adminTrainings[idx].startTime || '') : '';
+  document.getElementById('tfTimeEnd').value   = src ? (adminTrainings[idx].endTime || '') : '';
 
   var dv = isEdit ? String(adminTrainings[idx].date || '') : todayStr();
   document.getElementById('tfDate').value = /^\d{4}-\d{2}-\d{2}$/.test(dv) ? dv : todayStr();
@@ -4505,6 +4523,67 @@ function openPrintView(training) {
 
 /* 관리자 패널 [서명 기록] 탭 전용: 선택한 연수·날짜(오늘이 아니어도 됨)로 바로 출력.
    관리자 패널은 이미 관리자 비밀번호로 인증된 상태이므로 별도 출력 비밀번호 입력 없이 진행한다. */
+/* 연수 대상 중 서명 기록이 없는 사람 (서명 판정 기준은 서명등록부 출력과 같다) */
+function findUnsigned(training, records) {
+  var type = training && training.targetType;
+  var depts = (training && training.targetDepts) || [], persons = (training && training.targetPersons) || [];
+  var nameCount = {}, byKey = {}, byName = {};
+  adminStaff.forEach(function(s) { nameCount[s.name] = (nameCount[s.name] || 0) + 1; });
+  records.forEach(function(r) { byKey[r.department + '_' + r.name] = true; byName[r.name] = true; });
+
+  var order = [], groups = {}, total = 0, missing = 0;
+  adminStaff.forEach(function(s) {
+    var d = s.dept || '(부서 미지정)';
+    if (type === 'person' && persons.length) { if (personListIndex(persons, d, s.name) === -1) return; }
+    else if (type === 'dept' && depts.length) { if (depts.indexOf(d) === -1) return; }
+    total++;
+    if (byKey[d + '_' + s.name] || (nameCount[s.name] === 1 && byName[s.name])) return;
+    missing++;
+    if (!groups[d]) { groups[d] = []; order.push(d); }
+    groups[d].push(s.name);
+  });
+  return { total: total, missing: missing,
+           lines: order.map(function(d) { return '- ' + d + ': ' + groups[d].join(', '); }) };
+}
+
+function showUnsigned() {
+  var title = document.getElementById('recTrainingSel').value;
+  var date  = document.getElementById('recDate').value;
+  document.getElementById('recErr').classList.remove('show');
+  if (!title) { showRecErr('연수를 선택해 주세요.'); return; }
+  if (!date)  { showRecErr('날짜를 선택해 주세요.'); return; }
+  if (!API_URL) { showRecErr('데모 모드에서는 미서명자 확인을 지원하지 않아요.'); return; }
+  var matched = adminTrainings.filter(function(t) { return t.title === title; })[0];
+
+  rpc('get_signature_records', { p_org_key: ORG_KEY, p_title: title, p_date: date, p_pin: adminPin })
+    .then(function(res) {
+      if (res.needPin) {
+        sessionStorage.removeItem(ADMIN_PIN_KEY);
+        showRecErr('관리자 인증이 만료됐어요. 패널을 닫고 다시 열어 주세요.');
+        return;
+      }
+      if (res.success === false) { showRecErr(res.message || '서명 기록을 불러오지 못했어요.'); return; }
+      var u = findUnsigned(matched, res.records || []);
+      if (!u.total) { showRecErr('대상 구성원이 없어요. 구성원 명단과 연수 대상을 확인해 주세요.'); return; }
+      document.getElementById('usSummary').textContent =
+        '대상 ' + u.total + '명 중 서명 ' + (u.total - u.missing) + '명 · 미서명 ' + u.missing + '명';
+      document.getElementById('usText').value = u.missing
+        ? '[' + title + '] 아직 서명하지 않으신 분 (' + u.missing + '명)\n' + u.lines.join('\n') + '\n서명 부탁드립니다.'
+        : '[' + title + '] 대상 ' + u.total + '명 모두 서명하셨습니다.';
+      document.getElementById('usCopyBtn').textContent = '복사하기';
+      document.getElementById('modalUnsigned').classList.add('show');
+    })
+    .catch(function() { showRecErr('서버에 연결할 수 없어요.'); });
+}
+
+function copyUnsigned() {
+  var text = document.getElementById('usText').value;
+  function done() { document.getElementById('usCopyBtn').textContent = '복사되었어요!'; }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(function() { fallbackCopy(text, done); });
+  } else fallbackCopy(text, done);
+}
+
 function printAdminRecords() {
   var title = document.getElementById('recTrainingSel').value;
   var date  = document.getElementById('recDate').value;
